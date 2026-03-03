@@ -129,7 +129,7 @@ export default function Home() {
   const [selectedActivities, setSelectedActivities] = useState<string[]>([]);
   const [selectedFood, setSelectedFood] = useState<string[]>([]);
 
-  const [useMockApi, setUseMockApi] = useState(true);
+  const [useMockApi, setUseMockApi] = useState(false);
   const [tripResult, setTripResult] = useState<TripResult | null>(null);
   const [bookedItems, setBookedItems] = useState<Set<string>>(new Set());
 
@@ -339,9 +339,9 @@ export default function Home() {
           </button>
           <div className="flex items-center gap-3">
             <div className="flex items-center gap-2">
-              <FlaskConical className={`h-4 w-4 ${useMockApi ? 'text-amber-500' : 'text-muted-foreground'}`} />
+              <FlaskConical className={`h-4 w-4 ${useMockApi ? 'text-amber-500' : 'text-primary'}`} />
               <Label htmlFor="mock-toggle" className="text-xs text-muted-foreground cursor-pointer select-none hidden sm:inline">
-                {useMockApi ? "Demo Mode" : "Live AI"}
+                {useMockApi ? "Demo Mode" : "AI Mode"}
               </Label>
               <Switch
                 id="mock-toggle"
@@ -719,9 +719,9 @@ export default function Home() {
                     )}
                   </Button>
                 </div>
-                {!user && useMockApi && (
+                {!user && (
                   <p className="text-xs text-muted-foreground text-center" data-testid="text-no-login-hint">
-                    No login required — Demo Mode gives you instant results to explore.
+                    {useMockApi ? "No login required — Demo Mode gives you instant results to explore." : "AI-powered itinerary generation — no login required."}
                   </p>
                 )}
               </CardFooter>
