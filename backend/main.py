@@ -12,6 +12,8 @@ Base.metadata.create_all(bind=engine)
 def run_migrations():
     migrations = [
         ("trips", "origin_city", "ALTER TABLE trips ADD COLUMN origin_city VARCHAR(255)"),
+        ("trips", "shared", "ALTER TABLE trips ADD COLUMN shared BOOLEAN DEFAULT FALSE"),
+        ("trips", "destination_summary", "ALTER TABLE trips ADD COLUMN destination_summary TEXT"),
     ]
     with engine.connect() as conn:
         for table, column, sql in migrations:

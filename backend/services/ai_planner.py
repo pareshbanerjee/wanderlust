@@ -1,11 +1,55 @@
 import os
 import json
+import time
 from openai import OpenAI
 
 client = OpenAI(
     api_key=os.environ.get("AI_INTEGRATIONS_OPENAI_API_KEY", ""),
     base_url=os.environ.get("AI_INTEGRATIONS_OPENAI_BASE_URL", ""),
 )
+
+MAX_RETRIES = 3
+RETRY_DELAY = 1.0
+
+
+def _parse_json_response(content: str) -> dict:
+    content = content.strip()
+    if content.startswith("```"):
+        content = content.split("\n", 1)[1] if "\n" in content else content[3:]
+        if content.endswith("```"):
+            content = content[:-3]
+        content = content.strip()
+    if content.startswith("```json"):
+        content = content[7:]
+        if content.endswith("```"):
+            content = content[:-3]
+        content = content.strip()
+    return json.loads(content)
+
+
+def _call_openai_with_retry(messages: list, max_tokens: int = 8192, temperature: float = 0.7) -> dict:
+    last_error = None
+    for attempt in range(MAX_RETRIES):
+        try:
+            response = client.chat.completions.create(
+                model="gpt-5.2",
+                messages=messages,
+                max_completion_tokens=max_tokens,
+                temperature=temperature,
+            )
+            content = response.choices[0].message.content or "{}"
+            return _parse_json_response(content)
+        except json.JSONDecodeError as e:
+            last_error = e
+            print(f"[AI] Attempt {attempt + 1}/{MAX_RETRIES}: JSON parse error - {e}")
+        except Exception as e:
+            last_error = e
+            print(f"[AI] Attempt {attempt + 1}/{MAX_RETRIES}: API error - {e}")
+
+        if attempt < MAX_RETRIES - 1:
+            time.sleep(RETRY_DELAY * (attempt + 1))
+
+    raise Exception(f"AI generation failed after {MAX_RETRIES} attempts: {last_error}")
 
 
 def generate_itinerary(destination: str, days: int, activities: list[str], food_preferences: list[str], budget: float, travelers: int, origin_city: str | None = None) -> dict:
@@ -87,25 +131,12 @@ Make sure all ratings reference real-world popular rating sites (TripAdvisor, Go
 
 Important: Return ONLY valid JSON, no markdown formatting. Include ALL {days} days — do NOT stop at Day 1."""
 
-    response = client.chat.completions.create(
-        model="gpt-5.2",
-        messages=[
-            {"role": "system", "content": "You are an expert travel planner that references real travel rating sites. Always respond with valid JSON only. Always generate the full number of days requested."},
-            {"role": "user", "content": prompt}
-        ],
-        max_completion_tokens=8192,
-        temperature=0.7,
-    )
+    messages = [
+        {"role": "system", "content": "You are an expert travel planner that references real travel rating sites. Always respond with valid JSON only. Always generate the full number of days requested."},
+        {"role": "user", "content": prompt}
+    ]
 
-    content = response.choices[0].message.content or "{}"
-    content = content.strip()
-    if content.startswith("```"):
-        content = content.split("\n", 1)[1] if "\n" in content else content[3:]
-        if content.endswith("```"):
-            content = content[:-3]
-        content = content.strip()
-
-    return json.loads(content)
+    return _call_openai_with_retry(messages, max_tokens=8192, temperature=0.7)
 
 
 def search_destinations(query: str, activities: list[str], budget: float) -> dict:
@@ -134,22 +165,9 @@ Return a JSON response with this exact structure:
 
 Include a mix of popular and unique destinations. Reference real rating sites. Return ONLY valid JSON."""
 
-    response = client.chat.completions.create(
-        model="gpt-5.2",
-        messages=[
-            {"role": "system", "content": "You are an expert travel advisor referencing real travel rating sites. Always respond with valid JSON only."},
-            {"role": "user", "content": prompt}
-        ],
-        max_completion_tokens=2048,
-        temperature=0.8,
-    )
+    messages = [
+        {"role": "system", "content": "You are an expert travel advisor referencing real travel rating sites. Always respond with valid JSON only."},
+        {"role": "user", "content": prompt}
+    ]
 
-    content = response.choices[0].message.content or "{}"
-    content = content.strip()
-    if content.startswith("```"):
-        content = content.split("\n", 1)[1] if "\n" in content else content[3:]
-        if content.endswith("```"):
-            content = content[:-3]
-        content = content.strip()
-
-    return json.loads(content)
+    return _call_openai_with_retry(messages, max_tokens=2048, temperature=0.8)

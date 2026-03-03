@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, Float, Text, DateTime, ForeignKey, JSON
+from sqlalchemy import Column, Integer, String, Float, Text, DateTime, ForeignKey, JSON, Boolean
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
 from backend.database import Base
@@ -32,6 +32,8 @@ class Trip(Base):
     activities = Column(JSON, default=list)
     food_preferences = Column(JSON, default=list)
     status = Column(String(50), default="planning")
+    shared = Column(Boolean, default=False)
+    destination_summary = Column(Text, nullable=True)
     created_at = Column(DateTime, server_default=func.now())
 
     user = relationship("User", back_populates="trips")

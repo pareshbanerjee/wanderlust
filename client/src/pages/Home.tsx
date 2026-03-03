@@ -216,13 +216,25 @@ export default function Home() {
       const { id } = await createRes.json();
 
       const mockParam = useMockApi ? "?mock=true" : "";
-      const genRes = await fetch(`/api/trips/${id}/generate${mockParam}`, {
-        method: "POST",
-        headers: authHeaders,
-      });
-      if (!genRes.ok) throw new Error("Failed to generate itinerary");
-      const result = await genRes.json();
-      return { ...result, trip_id: id } as TripResult;
+      let lastError: Error | null = null;
+      for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+          const genRes = await fetch(`/api/trips/${id}/generate${mockParam}`, {
+            method: "POST",
+            headers: authHeaders,
+          });
+          if (!genRes.ok) {
+            const errText = await genRes.text().catch(() => "");
+            throw new Error(errText || "Failed to generate itinerary");
+          }
+          const result = await genRes.json();
+          return { ...result, trip_id: id } as TripResult;
+        } catch (e) {
+          lastError = e instanceof Error ? e : new Error(String(e));
+          if (attempt < 1) await new Promise(r => setTimeout(r, 1000));
+        }
+      }
+      throw lastError || new Error("Failed to generate itinerary");
     },
     onSuccess: (data) => {
       setTripResult(data);
@@ -270,11 +282,17 @@ export default function Home() {
     const dayCount = tripResult.days?.length || 3;
     const title = `My ${dest} Adventure - ${dayCount}-Day Itinerary`;
     const text = `Check out my ${dayCount}-day trip to ${dest} planned with Wanderlust AI! 🌍✈️\n\n${tripResult.destination_summary || ""}`;
-    const url = window.location.origin;
+    const url = `${window.location.origin}/trip/${tripResult.trip_id}`;
     return { title, text, url };
   }, [tripResult, destination]);
 
   const handleShare = useCallback(async (platform: string) => {
+    if (!tripResult) return;
+
+    try {
+      await fetch(`/api/trips/${tripResult.trip_id}/share`, { method: "POST" });
+    } catch {}
+
     const { title, text, url } = getShareText();
     const encodedText = encodeURIComponent(text);
     const encodedUrl = encodeURIComponent(url);
@@ -309,7 +327,7 @@ export default function Home() {
     if (shareUrl) {
       window.open(shareUrl, "_blank", "noopener,noreferrer,width=600,height=500");
     }
-  }, [getShareText, toast]);
+  }, [getShareText, toast, tripResult]);
 
   return (
     <div className="min-h-screen bg-background">

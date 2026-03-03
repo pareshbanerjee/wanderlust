@@ -193,6 +193,7 @@ def generate_trip_itinerary(
         trip.destination = actual_destination
 
     trip.status = "generated"
+    trip.destination_summary = itinerary.get("destination_summary", "")
     db.commit()
 
     return {
@@ -286,3 +287,47 @@ def delete_trip(
     db.delete(trip)
     db.commit()
     return {"status": "deleted"}
+
+
+@router.post("/{trip_id}/share")
+def toggle_share_trip(
+    trip_id: int,
+    db: Session = Depends(get_db),
+    current_user: User | None = Depends(get_optional_user),
+):
+    trip = _get_trip_with_access(trip_id, current_user, db)
+    trip.shared = True
+    db.commit()
+    return {"shared": True, "share_url": f"/trip/{trip_id}"}
+
+
+@router.get("/{trip_id}/shared")
+def get_shared_trip(
+    trip_id: int,
+    db: Session = Depends(get_db),
+):
+    trip = db.query(Trip).filter(Trip.id == trip_id).first()
+    if not trip:
+        raise HTTPException(status_code=404, detail="Trip not found")
+    if not trip.shared:
+        raise HTTPException(status_code=404, detail="Trip not found")
+
+    days = db.query(ItineraryDay).filter(ItineraryDay.trip_id == trip_id).order_by(ItineraryDay.day_number).all()
+    flights = db.query(Flight).filter(Flight.trip_id == trip_id).all()
+    hotels = db.query(Hotel).filter(Hotel.trip_id == trip_id).all()
+
+    return {
+        "id": trip.id,
+        "destination": trip.destination,
+        "origin_city": trip.origin_city,
+        "start_date": trip.start_date,
+        "end_date": trip.end_date,
+        "travelers": trip.travelers,
+        "budget": trip.budget,
+        "activities": trip.activities,
+        "food_preferences": trip.food_preferences,
+        "destination_summary": trip.destination_summary,
+        "days": [{"day_number": d.day_number, "date_label": d.date, "activities": d.activities} for d in days],
+        "recommended_flights": [{"airline": f.airline, "departure_time": f.departure_time, "arrival_time": f.arrival_time, "duration": f.duration, "flight_type": f.flight_type, "price": f.price, "rating": f.rating, "reviews_count": f.reviews_count} for f in flights],
+        "recommended_hotels": [{"name": h.name, "description": h.description, "price_per_night": h.price_per_night, "rating": h.rating, "reviews_count": h.reviews_count, "amenities": h.amenities, "image_url": h.image_url} for h in hotels],
+    }
