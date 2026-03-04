@@ -1,4 +1,5 @@
 import os
+import logging
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
@@ -6,6 +7,14 @@ from backend.database import engine, Base
 from backend.routes.trips import router as trips_router
 from backend.routes.auth import router as auth_router
 from backend.routes.favourites import router as favourites_router
+
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger(__name__)
+
+logger.info("=== Wanderlust Backend Starting ===")
+logger.info(f"AI_KEY present: {bool(os.environ.get('AI_INTEGRATIONS_OPENAI_API_KEY'))}")
+logger.info(f"AI_URL present: {bool(os.environ.get('AI_INTEGRATIONS_OPENAI_BASE_URL'))}")
+logger.info(f"DATABASE_URL present: {bool(os.environ.get('DATABASE_URL'))}")
 
 Base.metadata.create_all(bind=engine)
 
@@ -36,14 +45,28 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+@app.get("/api/health")
+def health_check():
+    def _safe(val: str | None) -> str:
+        if not val:
+            return "MISSING"
+        if val == "_DUMMY_API_KEY_":
+            return "DUMMY"
+        return f"SET({len(val)} chars)"
+
+    return {
+        "status": "ok",
+        "OPENAI_API_KEY": _safe(os.environ.get("OPENAI_API_KEY")),
+        "WANDERLUST_OPENAI_KEY": _safe(os.environ.get("WANDERLUST_OPENAI_KEY")),
+        "AI_INTEGRATIONS_KEY": _safe(os.environ.get("AI_INTEGRATIONS_OPENAI_API_KEY")),
+        "AI_INTEGRATIONS_URL": _safe(os.environ.get("AI_INTEGRATIONS_OPENAI_BASE_URL")),
+    }
+
 app.include_router(auth_router)
 app.include_router(trips_router)
 app.include_router(favourites_router)
 
 
-@app.get("/api/health")
-def health_check():
-    return {"status": "ok", "service": "wanderlust-api"}
 
 
 if __name__ == "__main__":

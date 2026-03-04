@@ -8,6 +8,9 @@ from backend.services.mock_data import get_mock_itinerary, get_mock_destinations
 from backend.services.auth import get_optional_user
 from datetime import datetime, timedelta
 import time
+import logging
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/trips", tags=["trips"])
 
@@ -118,15 +121,19 @@ def generate_trip_itinerary(
             travelers=trip.travelers or 1,
         )
     else:
-        itinerary = generate_itinerary(
-            destination=trip.destination,
-            days=days,
-            activities=trip.activities or [],
-            food_preferences=trip.food_preferences or [],
-            budget=trip.budget or 1500,
-            travelers=trip.travelers or 1,
-            origin_city=trip.origin_city,
-        )
+        try:
+            itinerary = generate_itinerary(
+                destination=trip.destination,
+                days=days,
+                activities=trip.activities or [],
+                food_preferences=trip.food_preferences or [],
+                budget=trip.budget or 1500,
+                travelers=trip.travelers or 1,
+                origin_city=trip.origin_city,
+            )
+        except Exception as e:
+            logger.error(f"AI generation failed for trip {trip_id}: {e}")
+            raise HTTPException(status_code=500, detail=f"AI generation failed: {str(e)}")
 
     generated_days = itinerary.get("days", [])
     if len(generated_days) < days:

@@ -1,12 +1,40 @@
 import os
 import json
 import time
+import logging
 from openai import OpenAI
 
-client = OpenAI(
-    api_key=os.environ.get("AI_INTEGRATIONS_OPENAI_API_KEY", ""),
-    base_url=os.environ.get("AI_INTEGRATIONS_OPENAI_BASE_URL", ""),
-)
+logger = logging.getLogger(__name__)
+
+_client = None
+
+def _get_client() -> OpenAI:
+    global _client
+    if _client is not None:
+        return _client
+
+    wanderlust_key = os.environ.get("WANDERLUST_OPENAI_KEY", "")
+    user_key = os.environ.get("OPENAI_API_KEY", "")
+    ai_key = os.environ.get("AI_INTEGRATIONS_OPENAI_API_KEY", "")
+    ai_url = os.environ.get("AI_INTEGRATIONS_OPENAI_BASE_URL", "")
+
+    if wanderlust_key and wanderlust_key != "_DUMMY_API_KEY_":
+        logger.info("Using WANDERLUST_OPENAI_KEY")
+        _client = OpenAI(api_key=wanderlust_key)
+        return _client
+
+    if user_key and user_key != "_DUMMY_API_KEY_":
+        logger.info("Using user-provided OPENAI_API_KEY")
+        _client = OpenAI(api_key=user_key)
+        return _client
+
+    if ai_key and ai_key != "_DUMMY_API_KEY_" and ai_url:
+        logger.info("Using Replit AI integrations")
+        _client = OpenAI(api_key=ai_key, base_url=ai_url)
+        return _client
+
+    logger.error("No valid OpenAI API key found")
+    raise Exception("AI service is not configured. Please set the WANDERLUST_OPENAI_KEY secret with your OpenAI API key.")
 
 MAX_RETRIES = 3
 RETRY_DELAY = 1.0
@@ -31,7 +59,7 @@ def _call_openai_with_retry(messages: list, max_tokens: int = 8192, temperature:
     last_error = None
     for attempt in range(MAX_RETRIES):
         try:
-            response = client.chat.completions.create(
+            response = _get_client().chat.completions.create(
                 model="gpt-5.2",
                 messages=messages,
                 max_completion_tokens=max_tokens,

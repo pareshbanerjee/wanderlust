@@ -68,6 +68,25 @@ if (hasBuiltAssets) {
   app.use(express.static(distPath, { index: "index.html" }));
 }
 
+let pythonReady = false;
+
+async function waitForPython(maxWaitMs = 60000): Promise<boolean> {
+  if (pythonReady) return true;
+  const start = Date.now();
+  while (Date.now() - start < maxWaitMs) {
+    try {
+      const resp = await fetch("http://127.0.0.1:8000/api/health");
+      if (resp.ok) {
+        pythonReady = true;
+        console.log("[proxy] Python backend is ready");
+        return true;
+      }
+    } catch {}
+    await new Promise(r => setTimeout(r, 500));
+  }
+  return false;
+}
+
 const apiProxy = createProxyMiddleware({
   target: "http://127.0.0.1:8000",
   changeOrigin: true,
@@ -75,13 +94,32 @@ const apiProxy = createProxyMiddleware({
   timeout: 120000,
   proxyTimeout: 120000,
   on: {
-    error: (err: any, _req: any, res: any) => {
+    error: (err: any, req: any, res: any) => {
+      console.error(`[proxy] Error proxying ${req?.method} ${req?.url}: ${err.message}`);
       if (res && !res.headersSent) {
         res.writeHead(502, { "Content-Type": "application/json" });
-        res.end(JSON.stringify({ message: "Backend not ready" }));
+        res.end(JSON.stringify({ message: "Backend not ready", detail: err.message }));
+      }
+    },
+    proxyRes: (proxyRes: any, req: any) => {
+      if (proxyRes.statusCode >= 400) {
+        console.error(`[proxy] ${req.method} ${req.url} -> ${proxyRes.statusCode}`);
       }
     },
   },
+});
+
+app.use("/api", async (req, res, next) => {
+  if (!pythonReady) {
+    console.log(`[proxy] Waiting for Python backend before handling ${req.method} ${req.url}`);
+    const ready = await waitForPython();
+    if (!ready) {
+      console.error("[proxy] Python backend not ready after waiting");
+      res.status(502).json({ message: "Backend is starting up, please try again in a moment" });
+      return;
+    }
+  }
+  next();
 });
 
 app.use(apiProxy);
